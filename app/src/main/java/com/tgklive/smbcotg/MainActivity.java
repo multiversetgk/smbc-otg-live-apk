@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -47,6 +49,7 @@ public class MainActivity extends Activity {
     private static final String NES_URL = "https://multiversetgk.github.io/tgk-nes-4x3-live/";
     private static final String KEY_URL = "last_url";
     private static final String KEY_LAYOUT = "layout_mode"; // 0 = 4:3 LIVE (9:16), 1 = 4:3 MAX, 2 = FULL
+    private static final String KEY_ROTATION = "rotation_mode"; // 0=AUTO, 1=PORTRAIT, 2=LANDSCAPE, 3=LANDSCAPE_REV
     private static final String KEY_BLOCK_WEB_GP = "block_web_gp";
     private static final String KEY_STREAM_TITLE = "stream_title";
 
@@ -97,6 +100,8 @@ public class MainActivity extends Activity {
     private TextView headerTitle;
     private TextView padStatusBadge;
     private TextView menuPill;
+    private TextView rotatePill;
+    private int rotationMode = 0;
     private View customFullscreenView;
     private WebChromeClient.CustomViewCallback customViewCallback;
 
@@ -122,6 +127,7 @@ public class MainActivity extends Activity {
 
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         layoutMode = prefs.getInt(KEY_LAYOUT, 0);
+        rotationMode = prefs.getInt(KEY_ROTATION, 0);
         blockWebGamepad = prefs.getBoolean(KEY_BLOCK_WEB_GP, true);
         loadBindings();
 
@@ -130,6 +136,7 @@ public class MainActivity extends Activity {
 
         String startUrl = prefs.getString(KEY_URL, DEFAULT_URL);
         webView.loadUrl(startUrl);
+        applyRotationMode();
         applyLayoutMode();
         updatePadBadge();
     }
@@ -144,6 +151,33 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         );
+    }
+
+    private String rotationLabel(int mode) {
+        switch (mode) {
+            case 1: return "Portrait (9:16)";
+            case 2: return "Landscape (Left)";
+            case 3: return "Landscape (Flipped)";
+            default: return "Auto Rotate";
+        }
+    }
+
+    private void applyRotationMode() {
+        switch (rotationMode) {
+            case 1: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT); break;
+            case 2: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); break;
+            case 3: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE); break;
+            default: setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR); break;
+        }
+        prefs.edit().putInt(KEY_ROTATION, rotationMode).apply();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (stageLayout != null) {
+            stageLayout.post(this::applyLayoutMode);
+        }
     }
 
     @Override
@@ -273,6 +307,26 @@ public class MainActivity extends Activity {
         pillLp.setMargins(0, dp(10), dp(10), 0);
         rootLayout.addView(menuPill, pillLp);
 
+        rotatePill = new TextView(this);
+        rotatePill.setText("↻");
+        rotatePill.setTextColor(Color.WHITE);
+        rotatePill.setTextSize(13);
+        rotatePill.setTypeface(null, Typeface.BOLD);
+        rotatePill.setPadding(dp(10), dp(4), dp(10), dp(5));
+        rotatePill.setBackground(roundBox(Color.parseColor("#AA141226"), Color.parseColor("#FFE047"), 1, 18));
+        rotatePill.setFocusable(false);
+        rotatePill.setFocusableInTouchMode(false);
+        rotatePill.setOnClickListener(v -> {
+            rotationMode = (rotationMode + 1) % 4;
+            applyRotationMode();
+            Toast.makeText(this, "Rotation: " + rotationLabel(rotationMode), Toast.LENGTH_SHORT).show();
+        });
+        FrameLayout.LayoutParams rotLp = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP | Gravity.END);
+        rotLp.setMargins(0, dp(10), dp(78), 0);
+        rootLayout.addView(rotatePill, rotLp);
+
         setContentView(rootLayout);
     }
 
@@ -398,6 +452,7 @@ public class MainActivity extends Activity {
                 rootLayout.addView(view, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 menuPill.bringToFront();
+                if (rotatePill != null) rotatePill.bringToFront();
             }
 
             @Override
@@ -599,6 +654,7 @@ public class MainActivity extends Activity {
             "📐  Layout: 4:3 LIVE (9:16 RE6 Frame)",
             "⬜  Layout: 4:3 MAX (Centered)",
             "🖥  Layout: FULL Screen",
+            "↻  Rotation: " + rotationLabel(rotationMode) + " (tap to switch)",
             "⚡  Open Direct Game Frame (Remove itch.io bar)",
             "🔁  Reload Game",
             "🕹  Load SMBC Revival",
@@ -616,19 +672,25 @@ public class MainActivity extends Activity {
                     case 1: layoutMode = 0; applyLayoutMode(); break;
                     case 2: layoutMode = 1; applyLayoutMode(); break;
                     case 3: layoutMode = 2; applyLayoutMode(); break;
-                    case 4: openDirectIframe(); break;
-                    case 5: webView.reload(); break;
-                    case 6: loadAndSaveUrl(DEFAULT_URL); break;
-                    case 7: loadAndSaveUrl(NES_URL); break;
-                    case 8: showUrlDialog(); break;
-                    case 9:
+                    case 4:
+                        rotationMode = (rotationMode + 1) % 4;
+                        applyRotationMode();
+                        Toast.makeText(this, "Rotation: " + rotationLabel(rotationMode), Toast.LENGTH_SHORT).show();
+                        break;
+                    case 5: openDirectIframe(); break;
+                    case 6: webView.reload(); break;
+                    case 7: loadAndSaveUrl(DEFAULT_URL); break;
+                    case 8: loadAndSaveUrl(NES_URL); break;
+                    case 9: showUrlDialog(); break;
+                    case 10:
                         blockWebGamepad = !blockWebGamepad;
                         prefs.edit().putBoolean(KEY_BLOCK_WEB_GP, blockWebGamepad).apply();
                         Toast.makeText(this, "Reloading with Block Browser Gamepad: " + (blockWebGamepad ? "ON" : "OFF"), Toast.LENGTH_SHORT).show();
                         webView.reload();
                         break;
-                    case 10:
+                    case 11:
                         menuPill.setVisibility(View.GONE);
+                        if (rotatePill != null) rotatePill.setVisibility(View.GONE);
                         Toast.makeText(this, "Hidden! Press Phone Back key anytime to reopen menu.", Toast.LENGTH_SHORT).show();
                         break;
                 }
@@ -774,6 +836,7 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (menuPill.getVisibility() != View.VISIBLE) {
             menuPill.setVisibility(View.VISIBLE);
+            if (rotatePill != null) rotatePill.setVisibility(View.VISIBLE);
             showMenuDialog();
             return;
         }
