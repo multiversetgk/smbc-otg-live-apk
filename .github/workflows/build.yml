@@ -1,4 +1,4 @@
-name: Build SMBC Pro APK
+name: Build TGK RETRO SMBC APK
 
 on:
   push:
@@ -32,8 +32,8 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/SMBC_OTG_Live.apk
-          ls -lh out/SMBC_OTG_Live.apk
+          cp app/build/outputs/apk/release/app-release.apk out/TGK_RETRO_SMBC.apk
+          ls -lh out/TGK_RETRO_SMBC.apk
 
       - name: Publish Release
         env:
@@ -42,7 +42,7 @@ jobs:
           gh release delete latest --yes || true
           git tag -f latest
           git push origin latest --force
-          gh release create latest out/SMBC_OTG_Live.apk \
-            --title "SMBC Pro APK" \
+          gh release create latest out/TGK_RETRO_SMBC.apk \
+            --title "TGK RETRO SMBC APK" \
             --notes "WebView APK for Super Mario Bros. Crossover Revival with Native Android USB-OTG Controller Key Mapping and RE6-style 4:3 Live Layout." \
             --latest
