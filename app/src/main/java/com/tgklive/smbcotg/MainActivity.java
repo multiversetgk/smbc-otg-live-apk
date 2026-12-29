@@ -46,14 +46,11 @@ public class MainActivity extends Activity {
 
     private static final String PREFS = "smbc_otg_prefs";
     private static final String DEFAULT_URL = "https://smbcrevival.itch.io/super-mario-bros-crossover-revival";
-    private static final String NES_URL = "https://multiversetgk.github.io/tgk-nes-4x3-live/";
     private static final String KEY_URL = "last_url";
-    private static final String KEY_LAYOUT = "layout_mode"; // 0 = 4:3 LIVE (9:16), 1 = 4:3 MAX, 2 = FULL
-    private static final String KEY_ROTATION = "rotation_mode"; // 0=AUTO, 1=PORTRAIT, 2=LANDSCAPE, 3=LANDSCAPE_REV
+    private static final String KEY_LAYOUT = "layout_mode"; // 0 = 4:3, 1 = FULL
+    private static final String KEY_ROTATION = "rotation_mode"; // 0=AUTO, 1=PORTRAIT, 2=LANDSCAPE, 3=FLIPPED
     private static final String KEY_BLOCK_WEB_GP = "block_web_gp";
-    private static final String KEY_STREAM_TITLE = "stream_title";
 
-    // Virtual source codes for analog/hat directions stored in SharedPreferences
     private static final int SRC_HAT_LEFT  = 10001;
     private static final int SRC_HAT_RIGHT = 10002;
     private static final int SRC_HAT_UP    = 10003;
@@ -76,32 +73,25 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Exact SMBC Revival key bindings!
     private static final ActionDef[] ACTIONS = new ActionDef[] {
-        new ActionDef("left",    "Move Left",          KeyEvent.KEYCODE_DPAD_LEFT,  KeyEvent.KEYCODE_DPAD_LEFT),
-        new ActionDef("right",   "Move Right",         KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT),
-        new ActionDef("up",      "Move Up",            KeyEvent.KEYCODE_DPAD_UP,    KeyEvent.KEYCODE_DPAD_UP),
-        new ActionDef("down",    "Move Down",          KeyEvent.KEYCODE_DPAD_DOWN,  KeyEvent.KEYCODE_DPAD_DOWN),
-        new ActionDef("jump",    "Jump (Z)",           KeyEvent.KEYCODE_Z,          KeyEvent.KEYCODE_BUTTON_A),
-        new ActionDef("attack",  "Attack / Run (X)",   KeyEvent.KEYCODE_X,          KeyEvent.KEYCODE_BUTTON_X),
-        new ActionDef("special", "Special (C)",        KeyEvent.KEYCODE_C,          KeyEvent.KEYCODE_BUTTON_Y),
-        new ActionDef("select",  "Select (A)",         KeyEvent.KEYCODE_A,          KeyEvent.KEYCODE_BUTTON_SELECT),
-        new ActionDef("pause",   "Pause / Start",      KeyEvent.KEYCODE_ENTER,      KeyEvent.KEYCODE_BUTTON_START),
-        new ActionDef("altb",    "Jump Alt (B->Z)",    KeyEvent.KEYCODE_Z,          KeyEvent.KEYCODE_BUTTON_B)
+        new ActionDef("left",    "Move Left",         KeyEvent.KEYCODE_DPAD_LEFT,  KeyEvent.KEYCODE_DPAD_LEFT),
+        new ActionDef("right",   "Move Right",        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT),
+        new ActionDef("up",      "Move Up",           KeyEvent.KEYCODE_DPAD_UP,    KeyEvent.KEYCODE_DPAD_UP),
+        new ActionDef("down",    "Move Down",         KeyEvent.KEYCODE_DPAD_DOWN,  KeyEvent.KEYCODE_DPAD_DOWN),
+        new ActionDef("jump",    "Jump (Z)",          KeyEvent.KEYCODE_Z,          KeyEvent.KEYCODE_BUTTON_A),
+        new ActionDef("altb",    "Jump Alt (B → Z)",  KeyEvent.KEYCODE_Z,          KeyEvent.KEYCODE_BUTTON_B),
+        new ActionDef("attack",  "Attack / Run (X)",  KeyEvent.KEYCODE_X,          KeyEvent.KEYCODE_BUTTON_X),
+        new ActionDef("special", "Special (C)",       KeyEvent.KEYCODE_C,          KeyEvent.KEYCODE_BUTTON_Y),
+        new ActionDef("select",  "Select (A)",        KeyEvent.KEYCODE_A,          KeyEvent.KEYCODE_BUTTON_SELECT),
+        new ActionDef("pause",   "Pause / Start",     KeyEvent.KEYCODE_ENTER,      KeyEvent.KEYCODE_BUTTON_START)
     };
 
     private SharedPreferences prefs;
     private FrameLayout rootLayout;
-    private LinearLayout stageLayout;
-    private LinearLayout topHeader;
     private FrameLayout gameBox;
-    private LinearLayout bottomFooter;
     private WebView webView;
-    private TextView headerTitle;
-    private TextView padStatusBadge;
     private TextView menuPill;
     private TextView rotatePill;
-    private int rotationMode = 0;
     private View customFullscreenView;
     private WebChromeClient.CustomViewCallback customViewCallback;
 
@@ -110,9 +100,9 @@ public class MainActivity extends Activity {
     private final Set<Integer> heldTargetKeys = new HashSet<>();
     private boolean isDispatchingSynthetic = false;
     private boolean blockWebGamepad = true;
-    private int layoutMode = 0; // default: 4:3 LIVE (9:16 RE6 frame!)
+    private int layoutMode = 0;
+    private int rotationMode = 0;
 
-    // Mapping dialog state
     private AlertDialog mapDialog;
     private String listeningActionId = null;
     private TextView listeningHintText = null;
@@ -127,6 +117,7 @@ public class MainActivity extends Activity {
 
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         layoutMode = prefs.getInt(KEY_LAYOUT, 0);
+        if (layoutMode > 1) layoutMode = 0;
         rotationMode = prefs.getInt(KEY_ROTATION, 0);
         blockWebGamepad = prefs.getBoolean(KEY_BLOCK_WEB_GP, true);
         loadBindings();
@@ -135,10 +126,14 @@ public class MainActivity extends Activity {
         configureWebView();
 
         String startUrl = prefs.getString(KEY_URL, DEFAULT_URL);
+        if (startUrl == null || startUrl.contains("tgk-nes-4x3-live")) {
+            startUrl = DEFAULT_URL;
+            prefs.edit().putString(KEY_URL, DEFAULT_URL).apply();
+        }
         webView.loadUrl(startUrl);
         applyRotationMode();
         applyLayoutMode();
-        updatePadBadge();
+        updatePillStatus();
     }
 
     private void hideSystemUI() {
@@ -155,7 +150,7 @@ public class MainActivity extends Activity {
 
     private String rotationLabel(int mode) {
         switch (mode) {
-            case 1: return "Portrait (9:16)";
+            case 1: return "Portrait";
             case 2: return "Landscape (Left)";
             case 3: return "Landscape (Flipped)";
             default: return "Auto Rotate";
@@ -175,8 +170,8 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (stageLayout != null) {
-            stageLayout.post(this::applyLayoutMode);
+        if (rootLayout != null) {
+            rootLayout.post(this::applyLayoutMode);
         }
     }
 
@@ -201,50 +196,11 @@ public class MainActivity extends Activity {
 
     private void buildUI() {
         rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(Color.parseColor("#04040A"));
+        rootLayout.setBackgroundColor(Color.BLACK);
 
-        stageLayout = new LinearLayout(this);
-        stageLayout.setOrientation(LinearLayout.VERTICAL);
-        stageLayout.setGravity(Gravity.CENTER);
-        stageLayout.setBackgroundColor(Color.parseColor("#070612"));
-        rootLayout.addView(stageLayout, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // ===== TOP HEADER (RE6 9:16 Live Style) =====
-        topHeader = new LinearLayout(this);
-        topHeader.setOrientation(LinearLayout.HORIZONTAL);
-        topHeader.setGravity(Gravity.CENTER_VERTICAL);
-        topHeader.setPadding(dp(12), dp(8), dp(12), dp(8));
-        topHeader.setBackground(roundBox(Color.parseColor("#141022"), Color.parseColor("#D81128"), 2, 10));
-
-        LinearLayout titleCol = new LinearLayout(this);
-        titleCol.setOrientation(LinearLayout.VERTICAL);
-        headerTitle = new TextView(this);
-        headerTitle.setText(prefs.getString(KEY_STREAM_TITLE, "TGK LIVE // SMBC 4:3"));
-        headerTitle.setTextColor(Color.WHITE);
-        headerTitle.setTextSize(17);
-        headerTitle.setTypeface(null, Typeface.BOLD_ITALIC);
-        TextView sub = new TextView(this);
-        sub.setText("Super Mario Bros. Crossover • Native OTG");
-        sub.setTextColor(Color.parseColor("#00D9FF"));
-        sub.setTextSize(11);
-        titleCol.addView(headerTitle);
-        titleCol.addView(sub);
-        topHeader.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        padStatusBadge = new TextView(this);
-        padStatusBadge.setText("OTG WAIT");
-        padStatusBadge.setTextSize(10);
-        padStatusBadge.setTypeface(null, Typeface.BOLD);
-        padStatusBadge.setPadding(dp(8), dp(4), dp(8), dp(4));
-        padStatusBadge.setTextColor(Color.parseColor("#FF8AA0"));
-        padStatusBadge.setBackground(roundBox(Color.parseColor("#301322"), Color.parseColor("#FF385C"), 1, 12));
-        topHeader.addView(padStatusBadge);
-
-        // ===== MIDDLE 4:3 GAME BOX =====
+        // Pure clean game container (NO header, NO footer, NO live overlay clutter)
         gameBox = new FrameLayout(this);
-        gameBox.setBackground(roundBox(Color.BLACK, Color.parseColor("#D81128"), 2, 8));
-        gameBox.setPadding(dp(2), dp(2), dp(2), dp(2));
+        gameBox.setBackgroundColor(Color.BLACK);
 
         webView = new WebView(this);
         webView.setFocusable(true);
@@ -253,51 +209,17 @@ public class MainActivity extends Activity {
         gameBox.addView(webView, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // ===== BOTTOM STREAM FOOTER (RE6 9:16 Live Style) =====
-        bottomFooter = new LinearLayout(this);
-        bottomFooter.setOrientation(LinearLayout.VERTICAL);
-        bottomFooter.setGravity(Gravity.CENTER);
-        bottomFooter.setPadding(dp(10), dp(10), dp(10), dp(10));
-        bottomFooter.setBackground(roundBox(Color.parseColor("#0E0B1E"), Color.parseColor("#8A37FF"), 2, 10));
+        rootLayout.addView(gameBox, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+            Gravity.CENTER));
 
-        TextView chatLabel = new TextView(this);
-        chatLabel.setText("• LIVE CHAT • OTG CONTROLLER •");
-        chatLabel.setTextColor(Color.parseColor("#FFE047"));
-        chatLabel.setTextSize(13);
-        chatLabel.setTypeface(null, Typeface.BOLD_ITALIC);
-        chatLabel.setGravity(Gravity.CENTER);
-        bottomFooter.addView(chatLabel);
-
-        LinearLayout ctaRow = new LinearLayout(this);
-        ctaRow.setOrientation(LinearLayout.HORIZONTAL);
-        ctaRow.setGravity(Gravity.CENTER);
-        ctaRow.setPadding(0, dp(8), 0, dp(4));
-        addCtaChip(ctaRow, "LIKE", "#3FC4FF");
-        addCtaChip(ctaRow, "SHARE", "#48F982");
-        addCtaChip(ctaRow, "COMMENT", "#C87BFF");
-        addCtaChip(ctaRow, "SUBSCRIBE", "#FF4260");
-        bottomFooter.addView(ctaRow);
-
-        TextView tipText = new TextView(this);
-        tipText.setText("Tap ⚙ top-right for OTG Key Map • Direct Game • 4:3 Layout");
-        tipText.setTextColor(Color.parseColor("#8E98BC"));
-        tipText.setTextSize(10);
-        tipText.setGravity(Gravity.CENTER);
-        tipText.setPadding(0, dp(4), 0, 0);
-        bottomFooter.addView(tipText);
-
-        stageLayout.addView(topHeader);
-        stageLayout.addView(gameBox);
-        stageLayout.addView(bottomFooter);
-
-        // ===== FLOATING MENU PILL (non-focusable so it never steals game input!) =====
+        // Compact floating ⚙ OTG pill (border turns green when OTG connected!)
         menuPill = new TextView(this);
         menuPill.setText("⚙ OTG");
         menuPill.setTextColor(Color.WHITE);
         menuPill.setTextSize(11);
         menuPill.setTypeface(null, Typeface.BOLD);
-        menuPill.setPadding(dp(10), dp(6), dp(10), dp(6));
-        menuPill.setBackground(roundBox(Color.parseColor("#AA141226"), Color.parseColor("#00D9FF"), 1, 18));
+        menuPill.setPadding(dp(10), dp(5), dp(10), dp(5));
         menuPill.setFocusable(false);
         menuPill.setFocusableInTouchMode(false);
         menuPill.setOnClickListener(v -> showMenuDialog());
@@ -307,19 +229,20 @@ public class MainActivity extends Activity {
         pillLp.setMargins(0, dp(10), dp(10), 0);
         rootLayout.addView(menuPill, pillLp);
 
+        // Compact floating ↻ Rotate pill
         rotatePill = new TextView(this);
         rotatePill.setText("↻");
         rotatePill.setTextColor(Color.WHITE);
         rotatePill.setTextSize(13);
         rotatePill.setTypeface(null, Typeface.BOLD);
-        rotatePill.setPadding(dp(10), dp(4), dp(10), dp(5));
-        rotatePill.setBackground(roundBox(Color.parseColor("#AA141226"), Color.parseColor("#FFE047"), 1, 18));
+        rotatePill.setPadding(dp(10), dp(3), dp(10), dp(4));
+        rotatePill.setBackground(roundBox(Color.parseColor("#990F0F1C"), Color.parseColor("#FFE047"), 1, 18));
         rotatePill.setFocusable(false);
         rotatePill.setFocusableInTouchMode(false);
         rotatePill.setOnClickListener(v -> {
             rotationMode = (rotationMode + 1) % 4;
             applyRotationMode();
-            Toast.makeText(this, "Rotation: " + rotationLabel(rotationMode), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, rotationLabel(rotationMode), Toast.LENGTH_SHORT).show();
         });
         FrameLayout.LayoutParams rotLp = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -330,75 +253,29 @@ public class MainActivity extends Activity {
         setContentView(rootLayout);
     }
 
-    private void addCtaChip(LinearLayout parent, String text, String hex) {
-        int col = Color.parseColor(hex);
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextColor(col);
-        tv.setTextSize(10);
-        tv.setTypeface(null, Typeface.BOLD_ITALIC);
-        tv.setPadding(dp(9), dp(5), dp(9), dp(5));
-        tv.setBackground(roundBox(Color.parseColor("#090D23"), col, 1, 7));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(4), 0, dp(4), 0);
-        parent.addView(tv, lp);
-    }
-
     private void applyLayoutMode() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int sw = dm.widthPixels;
         int sh = dm.heightPixels;
-        boolean landscape = sw > sh;
 
-        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        hLp.setMargins(dp(8), dp(8), dp(8), dp(6));
-
-        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        fLp.setMargins(dp(8), dp(6), dp(8), dp(8));
-
-        if (layoutMode == 0 && !landscape) {
-            // Exact RE6 9:16 Live layout with 4:3 middle game screen!
-            int padSide = dp(8);
-            int boxW = sw - padSide * 2;
-            int boxH = Math.round(boxW * 3f / 4f); // STRICT 4:3!
-            int maxH = Math.round(sh * 0.56f);
-            if (boxH > maxH) {
-                boxH = maxH;
-                boxW = Math.round(boxH * 4f / 3f);
-            }
-            topHeader.setVisibility(View.VISIBLE);
-            bottomFooter.setVisibility(View.VISIBLE);
-            topHeader.setLayoutParams(hLp);
-            bottomFooter.setLayoutParams(fLp);
-            LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(boxW, boxH);
-            gLp.gravity = Gravity.CENTER_HORIZONTAL;
-            gameBox.setLayoutParams(gLp);
-            gameBox.setPadding(dp(2), dp(2), dp(2), dp(2));
-        } else if (layoutMode == 1 || (layoutMode == 0 && landscape)) {
-            // Strict 4:3 MAX centered
+        FrameLayout.LayoutParams lp;
+        if (layoutMode == 0) {
+            // Strict centered 4:3
             int boxW = sw;
             int boxH = Math.round(sw * 3f / 4f);
             if (boxH > sh) {
                 boxH = sh;
                 boxW = Math.round(sh * 4f / 3f);
             }
-            topHeader.setVisibility(View.GONE);
-            bottomFooter.setVisibility(View.GONE);
-            LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(boxW, boxH);
-            gLp.gravity = Gravity.CENTER;
-            gameBox.setLayoutParams(gLp);
-            gameBox.setPadding(dp(1), dp(1), dp(1), dp(1));
+            lp = new FrameLayout.LayoutParams(boxW, boxH, Gravity.CENTER);
         } else {
             // Full edge-to-edge
-            topHeader.setVisibility(View.GONE);
-            bottomFooter.setVisibility(View.GONE);
-            gameBox.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
-            gameBox.setPadding(0, 0, 0, 0);
+            lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER);
         }
+        gameBox.setLayoutParams(lp);
         prefs.edit().putInt(KEY_LAYOUT, layoutMode).apply();
     }
 
@@ -415,7 +292,6 @@ public class MainActivity extends Activity {
         ws.setLoadWithOverviewMode(true);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        // Desktop UA helps itch.io / Ruffle avoid broken mobile layout throttling
         ws.setUserAgentString(ws.getUserAgentString().replace("Mobile", "").replace("; wv", ""));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
@@ -452,7 +328,7 @@ public class MainActivity extends Activity {
                 rootLayout.addView(view, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 menuPill.bringToFront();
-                if (rotatePill != null) rotatePill.bringToFront();
+                rotatePill.bringToFront();
             }
 
             @Override
@@ -471,12 +347,38 @@ public class MainActivity extends Activity {
 
     private void injectGamepadGuard(WebView view) {
         if (!blockWebGamepad) return;
-        // Prevents raw browser Gamepad API from double-firing alongside our native OTG key mapper
         String js = "try{Object.defineProperty(navigator,'getGamepads',{configurable:true,value:function(){return [];}});}catch(e){}";
         view.evaluateJavascript(js, null);
     }
 
-    // ===== NATIVE USB-OTG / BLUETOOTH GAMEPAD HANDLING =====
+    // ===== NATIVE OTG GAMEPAD ENGINE =====
+    private int countConnectedGamepads() {
+        int count = 0;
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d == null) continue;
+            int s = d.getSources();
+            if (((s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD)
+                || ((s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private void updatePillStatus() {
+        boolean on = countConnectedGamepads() > 0;
+        if (on) {
+            menuPill.setText("⚙ OTG ●");
+            menuPill.setTextColor(Color.parseColor("#4CFF8C"));
+            menuPill.setBackground(roundBox(Color.parseColor("#990A261B"), Color.parseColor("#4CFF8C"), 1, 18));
+        } else {
+            menuPill.setText("⚙ OTG");
+            menuPill.setTextColor(Color.WHITE);
+            menuPill.setBackground(roundBox(Color.parseColor("#990F0F1C"), Color.parseColor("#00D9FF"), 1, 18));
+        }
+    }
+
     private boolean isGamepadEvent(KeyEvent event) {
         int src = event.getSource();
         return (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
@@ -504,8 +406,7 @@ public class MainActivity extends Activity {
     private void loadBindings() {
         bindings.clear();
         for (ActionDef a : ACTIONS) {
-            int v = prefs.getInt("bind_" + a.id, a.defaultSrc);
-            bindings.put(a.id, v);
+            bindings.put(a.id, prefs.getInt("bind_" + a.id, a.defaultSrc));
         }
     }
 
@@ -514,33 +415,12 @@ public class MainActivity extends Activity {
         prefs.edit().putInt("bind_" + actionId, srcCode).apply();
         listeningActionId = null;
         if (listeningHintText != null) {
-            listeningHintText.setText("Saved! Tap another button to remap, or close.");
+            listeningHintText.setText("Saved! Tap another row to remap, or Done.");
+            listeningHintText.setTextColor(Color.parseColor("#4CFF8C"));
         }
         TextView tv = mapValueViews.get(actionId);
         if (tv != null) tv.setText(describeSrc(srcCode));
-        updatePadBadge();
-    }
-
-    private void updatePadBadge() {
-        int count = 0;
-        for (int id : InputDevice.getDeviceIds()) {
-            InputDevice d = InputDevice.getDevice(id);
-            if (d == null) continue;
-            int s = d.getSources();
-            if (((s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD)
-                || ((s & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)) {
-                count++;
-            }
-        }
-        if (count > 0) {
-            padStatusBadge.setText("OTG ON");
-            padStatusBadge.setTextColor(Color.parseColor("#4CFF8C"));
-            padStatusBadge.setBackground(roundBox(Color.parseColor("#0C3525"), Color.parseColor("#4CFF8C"), 1, 12));
-        } else {
-            padStatusBadge.setText("OTG WAIT");
-            padStatusBadge.setTextColor(Color.parseColor("#FF8AA0"));
-            padStatusBadge.setBackground(roundBox(Color.parseColor("#301322"), Color.parseColor("#FF385C"), 1, 12));
-        }
+        updatePillStatus();
     }
 
     private void sendMappedKey(int targetKeyCode, boolean down) {
@@ -585,20 +465,18 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (isDispatchingSynthetic) return super.dispatchKeyEvent(event);
 
-        // Allow system volume & back key when menu/dialog is open or non-gamepad
         int kc = event.getKeyCode();
         if (kc == KeyEvent.KEYCODE_VOLUME_UP || kc == KeyEvent.KEYCODE_VOLUME_DOWN) {
             return super.dispatchKeyEvent(event);
         }
 
         if (isGamepadEvent(event) || (listeningActionId != null && kc != KeyEvent.KEYCODE_BACK)) {
-            updatePadBadge();
+            updatePillStatus();
             boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
             boolean up = event.getAction() == KeyEvent.ACTION_UP;
             if ((down || up) && event.getRepeatCount() == 0) {
                 if (handleSourceEvent(kc, down)) return true;
             } else if (down && event.getRepeatCount() > 0) {
-                // Consume hardware repeats for mapped keys
                 return true;
             }
         }
@@ -610,7 +488,7 @@ public class MainActivity extends Activity {
         int src = event.getSource();
         if ((src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
             || (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
-            updatePadBadge();
+            updatePillStatus();
 
             float hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X);
             float hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
@@ -641,57 +519,50 @@ public class MainActivity extends Activity {
             if (nowPressed) saveBinding(listeningActionId, srcCode);
             return;
         }
-        // First check explicit mapping; if none, auto-use Hat & Left Stick for D-Pad!
         if (!handleSourceEvent(srcCode, nowPressed)) {
             sendMappedKey(defaultFallbackKey, nowPressed);
         }
     }
 
-    // ===== MENU & OTG MAPPING DIALOGS =====
+    // ===== CLEAN MENU (NO NES, NO LIVE OVERLAY CLUTTER) =====
     private void showMenuDialog() {
+        String otgState = countConnectedGamepads() > 0 ? "Connected ✓" : "Not detected";
         String[] items = new String[] {
-            "🎮  OTG Controller Key Map",
-            "📐  Layout: 4:3 LIVE (9:16 RE6 Frame)",
-            "⬜  Layout: 4:3 MAX (Centered)",
-            "🖥  Layout: FULL Screen",
-            "↻  Rotation: " + rotationLabel(rotationMode) + " (tap to switch)",
-            "⚡  Open Direct Game Frame (Remove itch.io bar)",
+            "🎮  OTG Key Mapping (" + otgState + ")",
+            "📐  Screen Size: " + (layoutMode == 0 ? "4:3 Centered (active)" : "Switch to 4:3 Centered"),
+            "🖥  Screen Size: " + (layoutMode == 1 ? "FULL Screen (active)" : "Switch to FULL Screen"),
+            "↻  Rotation: " + rotationLabel(rotationMode),
+            "⚡  Open Direct Game Frame (clean SMBC only)",
             "🔁  Reload Game",
-            "🕹  Load SMBC Revival",
-            "🧱  Load NES 4:3 Live Player",
             "🌐  Custom Game URL",
-            "🛡  Block Browser Gamepad: " + (blockWebGamepad ? "ON (Recommended)" : "OFF"),
-            "👁  Hide Floating ⚙ Pill (Back key brings menu)"
+            "🛡  Block Browser Gamepad: " + (blockWebGamepad ? "ON" : "OFF"),
+            "👁  Hide Floating Buttons (Back key to reopen)"
         };
 
         new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-            .setTitle("SMBC OTG Live Controls")
+            .setTitle("SMBC OTG")
             .setItems(items, (d, which) -> {
                 switch (which) {
                     case 0: showMappingDialog(); break;
                     case 1: layoutMode = 0; applyLayoutMode(); break;
                     case 2: layoutMode = 1; applyLayoutMode(); break;
-                    case 3: layoutMode = 2; applyLayoutMode(); break;
-                    case 4:
+                    case 3:
                         rotationMode = (rotationMode + 1) % 4;
                         applyRotationMode();
-                        Toast.makeText(this, "Rotation: " + rotationLabel(rotationMode), Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, rotationLabel(rotationMode), Toast.LENGTH_SHORT).show();
                         break;
-                    case 5: openDirectIframe(); break;
-                    case 6: webView.reload(); break;
-                    case 7: loadAndSaveUrl(DEFAULT_URL); break;
-                    case 8: loadAndSaveUrl(NES_URL); break;
-                    case 9: showUrlDialog(); break;
-                    case 10:
+                    case 4: openDirectIframe(); break;
+                    case 5: webView.reload(); break;
+                    case 6: showUrlDialog(); break;
+                    case 7:
                         blockWebGamepad = !blockWebGamepad;
                         prefs.edit().putBoolean(KEY_BLOCK_WEB_GP, blockWebGamepad).apply();
-                        Toast.makeText(this, "Reloading with Block Browser Gamepad: " + (blockWebGamepad ? "ON" : "OFF"), Toast.LENGTH_SHORT).show();
                         webView.reload();
                         break;
-                    case 11:
+                    case 8:
                         menuPill.setVisibility(View.GONE);
-                        if (rotatePill != null) rotatePill.setVisibility(View.GONE);
-                        Toast.makeText(this, "Hidden! Press Phone Back key anytime to reopen menu.", Toast.LENGTH_SHORT).show();
+                        rotatePill.setVisibility(View.GONE);
+                        Toast.makeText(this, "Hidden! Press Back button to reopen.", Toast.LENGTH_SHORT).show();
                         break;
                 }
             })
@@ -706,17 +577,12 @@ public class MainActivity extends Activity {
                 String clean = val.replace("\"", "").trim();
                 if (clean.startsWith("http")) {
                     webView.loadUrl(clean);
-                    Toast.makeText(this, "Direct 4:3 game frame loaded!", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "Direct game loaded!", Toast.LENGTH_SHORT).show();
                     return;
                 }
             }
-            Toast.makeText(this, "First tap 'Run Game' on the page, then try again!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Tap 'Run Game' first, then try again!", Toast.LENGTH_SHORT).show();
         });
-    }
-
-    private void loadAndSaveUrl(String url) {
-        prefs.edit().putString(KEY_URL, url).apply();
-        webView.loadUrl(url);
     }
 
     private void showUrlDialog() {
@@ -725,13 +591,19 @@ public class MainActivity extends Activity {
         et.setTextColor(Color.WHITE);
         et.setHint("https://...");
         new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-            .setTitle("Load Custom URL")
+            .setTitle("Game URL")
             .setView(et)
             .setPositiveButton("Open", (d, w) -> {
                 String u = et.getText().toString().trim();
-                if (u.startsWith("http://") || u.startsWith("https://")) loadAndSaveUrl(u);
+                if (u.startsWith("http://") || u.startsWith("https://")) {
+                    prefs.edit().putString(KEY_URL, u).apply();
+                    webView.loadUrl(u);
+                }
             })
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton("Reset SMBC", (d, w) -> {
+                prefs.edit().putString(KEY_URL, DEFAULT_URL).apply();
+                webView.loadUrl(DEFAULT_URL);
+            })
             .show();
     }
 
@@ -824,9 +696,7 @@ public class MainActivity extends Activity {
         mapDialog.show();
         if (mapDialog.getWindow() != null) {
             mapDialog.getWindow().getDecorView().setOnGenericMotionListener((v, event) -> {
-                if (listeningActionId != null) {
-                    return dispatchGenericMotionEvent(event);
-                }
+                if (listeningActionId != null) return dispatchGenericMotionEvent(event);
                 return false;
             });
         }
@@ -834,12 +704,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (menuPill.getVisibility() != View.VISIBLE) {
-            menuPill.setVisibility(View.VISIBLE);
-            if (rotatePill != null) rotatePill.setVisibility(View.VISIBLE);
-            showMenuDialog();
-            return;
-        }
+        menuPill.setVisibility(View.VISIBLE);
+        rotatePill.setVisibility(View.VISIBLE);
         showMenuDialog();
     }
 
@@ -847,7 +713,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (webView != null) webView.onResume();
-        updatePadBadge();
+        updatePillStatus();
     }
 
     @Override
