@@ -750,12 +750,6 @@ public class MainActivity extends Activity {
                 }
                 return false;
             })
-            .setOnGenericMotionListener((dialog, event) -> {
-                if (listeningActionId != null) {
-                    return dispatchGenericMotionEvent(event);
-                }
-                return false;
-            })
             .setPositiveButton("Done", (d, w) -> {
                 listeningActionId = null;
                 webView.requestFocus();
@@ -766,6 +760,14 @@ public class MainActivity extends Activity {
             })
             .create();
         mapDialog.show();
+        if (mapDialog.getWindow() != null) {
+            mapDialog.getWindow().getDecorView().setOnGenericMotionListener((v, event) -> {
+                if (listeningActionId != null) {
+                    return dispatchGenericMotionEvent(event);
+                }
+                return false;
+            });
+        }
     }
 
     @Override
