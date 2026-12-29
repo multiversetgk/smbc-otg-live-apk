@@ -1,4 +1,4 @@
-name: Build SMBC OTG Live APK
+name: Build SMBC Pro APK
 
 on:
   push:
@@ -43,6 +43,6 @@ jobs:
           git tag -f latest
           git push origin latest --force
           gh release create latest out/SMBC_OTG_Live.apk \
-            --title "SMBC OTG Live APK" \
+            --title "SMBC Pro APK" \
             --notes "WebView APK for Super Mario Bros. Crossover Revival with Native Android USB-OTG Controller Key Mapping and RE6-style 4:3 Live Layout." \
             --latest
